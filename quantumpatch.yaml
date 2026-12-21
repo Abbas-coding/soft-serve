@@ -1,0 +1,3 @@
+tier2:
+  auto_pr: true
+  allowed_classes: [config, in_repo]
