@@ -10,6 +10,7 @@ import (
 	"charm.land/log/v2"
 	"github.com/charmbracelet/soft-serve/pkg/backend"
 	"github.com/charmbracelet/soft-serve/pkg/config"
+	"github.com/charmbracelet/soft-serve/pkg/jwk"
 	"github.com/charmbracelet/soft-serve/pkg/proto"
 	"github.com/golang-jwt/jwt/v5"
 )
@@ -139,18 +140,32 @@ var ErrInvalidToken = errors.New("invalid token")
 func parseJWT(ctx context.Context, bearer, repo string) (*jwt.RegisteredClaims, error) {
 	cfg := config.FromContext(ctx)
 	logger := log.FromContext(ctx).WithPrefix("http.auth")
-	kp, err := config.KeyPair(cfg)
-	if err != nil {
-		return nil, err
+	if cfg == nil {
+		return nil, config.ErrNilConfig
 	}
 
 	token, err := jwt.ParseWithClaims(bearer, &jwt.RegisteredClaims{}, func(t *jwt.Token) (interface{}, error) {
-		if _, ok := t.Method.(*jwt.SigningMethodEd25519); !ok {
+		switch m := t.Method.(type) {
+		case *jwt.SigningMethodEd25519:
+			kp, err := config.KeyPair(cfg)
+			if err != nil {
+				return nil, err
+			}
+			return kp.CryptoPublicKey(), nil
+		case *jwk.SigningMethodMLDSA:
+			if m.Alg() != jwk.SigningMethodMLDSA65.Alg() {
+				return nil, errors.New("invalid signing method")
+			}
+			sk, err := jwk.LoadMLDSAKey(cfg.JWT.MLDSAKeyPath)
+			if err != nil {
+				return nil, err
+			}
+			return sk.PublicKey(), nil
+		default:
 			return nil, errors.New("invalid signing method")
 		}
-
-		return kp.CryptoPublicKey(), nil
 	},
+		jwt.WithValidMethods([]string{jwk.SigningMethod.Alg(), jwk.SigningMethodMLDSA65.Alg()}),
 		jwt.WithIssuer(cfg.HTTP.PublicURL),
 		jwt.WithIssuedAt(),
 		jwt.WithAudience(repo),

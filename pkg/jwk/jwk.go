@@ -16,8 +16,9 @@ var SigningMethod = &jwt.SigningMethodEd25519{}
 
 // Pair is a JSON Web Key pair.
 type Pair struct {
-	privateKey crypto.PrivateKey
-	jwk        jose.JSONWebKey
+	privateKey    crypto.PrivateKey
+	jwk           jose.JSONWebKey
+	signingMethod jwt.SigningMethod
 }
 
 // PrivateKey returns the private key.
@@ -30,8 +31,41 @@ func (p Pair) JWK() jose.JSONWebKey {
 	return p.jwk
 }
 
+// SigningMethod returns the JWT signing method for this key pair.
+func (p Pair) SigningMethod() jwt.SigningMethod {
+	if p.signingMethod == nil {
+		return SigningMethod
+	}
+	return p.signingMethod
+}
+
 // NewPair creates a new JSON Web Key pair.
 func NewPair(cfg *config.Config) (Pair, error) {
+	if cfg == nil {
+		return Pair{}, config.ErrNilConfig
+	}
+
+	if cfg.JWT.MLDSAEnabled {
+		sk, err := LoadOrCreateMLDSAKey(cfg.JWT.MLDSAKeyPath)
+		if err != nil {
+			return Pair{}, err
+		}
+
+		sum := sha256.Sum256(sk.Bytes())
+		kid := fmt.Sprintf("%x", sum)
+		key := jose.JSONWebKey{
+			Key:       sk.PublicKey(),
+			KeyID:     kid,
+			Algorithm: SigningMethodMLDSA65.Alg(),
+		}
+
+		return Pair{
+			privateKey:    sk,
+			jwk:           key,
+			signingMethod: SigningMethodMLDSA65,
+		}, nil
+	}
+
 	kp, err := config.KeyPair(cfg)
 	if err != nil {
 		return Pair{}, err
@@ -45,5 +79,5 @@ func NewPair(cfg *config.Config) (Pair, error) {
 		Algorithm: SigningMethod.Alg(),
 	}
 
-	return Pair{privateKey: kp.PrivateKey(), jwk: jwk}, nil
+	return Pair{privateKey: kp.PrivateKey(), jwk: jwk, signingMethod: SigningMethod}, nil
 }
