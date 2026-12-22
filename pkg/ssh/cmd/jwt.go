@@ -49,6 +49,9 @@ func JWTCommand() *cobra.Command {
 			}
 
 			token := jwt.NewWithClaims(jwk.SigningMethod, claims)
+			if cfg.JWT.MLDSAEnabled {
+				token = jwt.NewWithClaims(jwk.SigningMethodMLDSA65, claims)
+			}
 			token.Header["kid"] = kp.JWK().KeyID
 			j, err := token.SignedString(kp.PrivateKey())
 			if err != nil {

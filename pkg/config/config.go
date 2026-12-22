@@ -166,6 +166,16 @@ type LFSConfig struct {
 	SSHEnabled bool `env:"SSH_ENABLED" yaml:"ssh_enabled"`
 }
 
+// JWTConfig is the configuration for JSON Web Tokens.
+type JWTConfig struct {
+	// MLDSAEnabled enables signing JWTs with ML-DSA-65 instead of EdDSA.
+	// Verification always accepts both algorithms.
+	MLDSAEnabled bool `env:"MLDSA_ENABLED" yaml:"mldsa_enabled"`
+
+	// MLDSAKeyPath is the path to the server's ML-DSA-65 private key.
+	MLDSAKeyPath string `env:"MLDSA_KEY_PATH" yaml:"mldsa_key_path"`
+}
+
 // JobsConfig is the configuration for cron jobs.
 type JobsConfig struct {
 	MirrorPull string `env:"MIRROR_PULL" yaml:"mirror_pull"`
@@ -196,6 +206,9 @@ type Config struct {
 
 	// LFS is the configuration for Git LFS.
 	LFS LFSConfig `envPrefix:"LFS_" yaml:"lfs"`
+
+	// JWT is the configuration for JSON Web Tokens.
+	JWT JWTConfig `envPrefix:"JWT_" yaml:"jwt"`
 
 	// Jobs is the configuration for cron jobs
 	Jobs JobsConfig `envPrefix:"JOBS_" yaml:"jobs"`
@@ -277,6 +290,8 @@ func (c *Config) Environ() []string {
 		fmt.Sprintf("SOFT_SERVE_DB_DATA_SOURCE=%s", c.DB.DataSource),
 		fmt.Sprintf("SOFT_SERVE_LFS_ENABLED=%t", c.LFS.Enabled),
 		fmt.Sprintf("SOFT_SERVE_LFS_SSH_ENABLED=%t", c.LFS.SSHEnabled),
+		fmt.Sprintf("SOFT_SERVE_JWT_MLDSA_ENABLED=%t", c.JWT.MLDSAEnabled),
+		fmt.Sprintf("SOFT_SERVE_JWT_MLDSA_KEY_PATH=%s", c.JWT.MLDSAKeyPath),
 		fmt.Sprintf("SOFT_SERVE_JOBS_MIRROR_PULL=%s", c.Jobs.MirrorPull),
 	}...)
 
@@ -464,6 +479,10 @@ func DefaultConfig() *Config {
 			Enabled:    true,
 			SSHEnabled: false,
 		},
+		JWT: JWTConfig{
+			MLDSAEnabled: false,
+			MLDSAKeyPath: filepath.Join("ssh", "soft_serve_jwt_mldsa65"),
+		},
 		Jobs: JobsConfig{
 			MirrorPull: "@every 10m",
 		},
@@ -497,6 +516,10 @@ func (c *Config) Validate() error {
 
 	if c.SSH.ClientKeyPath != "" && !filepath.IsAbs(c.SSH.ClientKeyPath) {
 		c.SSH.ClientKeyPath = filepath.Join(c.DataPath, c.SSH.ClientKeyPath)
+	}
+
+	if c.JWT.MLDSAKeyPath != "" && !filepath.IsAbs(c.JWT.MLDSAKeyPath) {
+		c.JWT.MLDSAKeyPath = filepath.Join(c.DataPath, c.JWT.MLDSAKeyPath)
 	}
 
 	switch c.SSH.ClientStrictHostKeyChecking {
