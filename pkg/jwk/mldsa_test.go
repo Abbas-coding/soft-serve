@@ -9,6 +9,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -126,8 +127,10 @@ func TestMLDSAKeyPersistence(t *testing.T) {
 	if err != nil {
 		t.Fatalf("stat key: %v", err)
 	}
-	if perm := info.Mode().Perm(); perm != 0o600 {
-		t.Fatalf("key permissions = %o, want 0600", perm)
+	if runtime.GOOS != "windows" { // Windows has no Unix file modes: Perm() reports 0666 there
+		if perm := info.Mode().Perm(); perm != 0o600 {
+			t.Fatalf("key permissions = %o, want 0600", perm)
+		}
 	}
 
 	badPath := filepath.Join(dir, "bad_key")
